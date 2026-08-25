@@ -1,6 +1,6 @@
 [package]
 name = "weatherspect"
-version = "2.0.2"
+version = "2.0.3"
 edition = "2024"
 rust-version = "1.85"
 description = "An ASCII weather simulation for modern terminals"
@@ -10,6 +10,7 @@ repository = "https://github.com/Jmainguy/weatherspect"
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+chrono-tz = "0.10.4"
 clap = { version = "4", features = ["derive", "env"] }
 crossterm = "0.29"
 dirs = "6"

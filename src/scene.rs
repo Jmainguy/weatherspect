@@ -673,9 +673,9 @@ impl Scene {
             }
         }
         let progress = if w.is_day {
-            weather::celestial_progress(Local::now().time(), &w.sunrise, &w.sunset)
+            weather::celestial_progress(w.local_now().time(), &w.sunrise, &w.sunset)
         } else {
-            Local::now().hour() as f64 / 24.0
+            w.local_now().hour() as f64 / 24.0
         };
         // The original coordinate system moves from the right edge at rise to
         // the left edge at set.
@@ -952,14 +952,8 @@ impl Scene {
         let width = 28;
         let fourth = match panel {
             0 => sign_place(&w.place),
-            1 => format!(
-                "Retrieved: {}",
-                w.fetched_at.with_timezone(&Local).format("%-I:%M %p")
-            ),
-            2 => format!(
-                "Updated: {}",
-                w.fetched_at.with_timezone(&Local).format("%-I:%M %p")
-            ),
+            1 => format!("Retrieved: {}", w.fetched_at_local().format("%-I:%M %p")),
+            2 => format!("Updated: {}", w.fetched_at_local().format("%-I:%M %p")),
             _ => "h for help, w for weather".to_owned(),
         };
         let third = if panel < 2 {
@@ -1001,11 +995,7 @@ impl Scene {
         s.text(x + 13, y + 8, "|  |", Color::DarkYellow);
     }
     fn draw_report(&self, s: &mut Screen, w: &Weather) {
-        let fetched = w
-            .fetched_at
-            .with_timezone(&Local)
-            .format("%Y-%m-%d %H:%M:%S")
-            .to_string();
+        let fetched = w.fetched_at_local().format("%Y-%m-%d %H:%M:%S").to_string();
         let lines = vec![
             "Detailed weather".into(),
             format!("Place: {}", w.place),

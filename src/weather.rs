@@ -4,7 +4,8 @@ use std::{
     time::Duration,
 };
 
-use chrono::{Datelike, Local, NaiveTime, Timelike, Utc};
+use chrono::{Datelike, Local, NaiveDateTime, NaiveTime, Timelike, Utc};
+use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -226,8 +227,21 @@ impl Weather {
     pub fn wind_mph(&self) -> f64 {
         self.wind_kph * 0.621_371
     }
+    pub fn local_now(&self) -> NaiveDateTime {
+        self.timezone
+            .parse::<Tz>()
+            .map(|timezone| Utc::now().with_timezone(&timezone).naive_local())
+            .unwrap_or_else(|_| Local::now().naive_local())
+    }
+    pub fn fetched_at_local(&self) -> NaiveDateTime {
+        self.timezone
+            .parse::<Tz>()
+            .map(|timezone| self.fetched_at.with_timezone(&timezone).naive_local())
+            .unwrap_or_else(|_| self.fetched_at.with_timezone(&Local).naive_local())
+    }
     pub fn moon_phase(&self) -> MoonPhase {
-        moon_phase(Local::now().date_naive().year(), Local::now().ordinal())
+        let now = self.local_now();
+        moon_phase(now.year(), now.ordinal())
     }
 
     pub fn save(&self, path: &Path) -> Result<(), WeatherError> {
@@ -339,5 +353,20 @@ mod tests {
     fn converts_units() {
         let w = Weather::demo(DemoWeather::Clear);
         assert!((w.temperature_f() - 64.4).abs() < 0.01);
+    }
+    #[test]
+    fn formats_fetch_time_in_the_weather_locations_timezone() {
+        let mut w = Weather::demo(DemoWeather::Clear);
+        w.timezone = "America/New_York".into();
+        w.fetched_at = chrono::DateTime::parse_from_rfc3339("2026-08-25T12:24:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+
+        assert_eq!(
+            w.fetched_at_local()
+                .format("%Y-%m-%d %-I:%M %p")
+                .to_string(),
+            "2026-08-25 8:24 AM"
+        );
     }
 }
