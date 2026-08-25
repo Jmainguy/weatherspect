@@ -173,10 +173,6 @@ impl Scene {
                 self.spawn_pumpkin(&mut effects);
             }
         }
-        let mario_alive = self
-            .entities
-            .iter()
-            .any(|entity| entity.kind == "mario" && entity.alive);
         self.entities.retain(|e| {
             should_keep_entity(
                 e.kind,
@@ -186,14 +182,17 @@ impl Scene {
                 self.width,
                 art_width(e.art[0]),
                 e.art[e.frame].len(),
-                mario_alive,
             )
         });
         let mut rng = rand::rng();
         while self.entities.iter().filter(|entity| entity.primary).count()
             < self.entity_target as usize
         {
-            let chosen = *weighted_sprite(&mut rng, self.entity_target)
+            let mario_scene_active = self
+                .entities
+                .iter()
+                .any(|entity| matches!(entity.kind, "mario" | "barrel") && entity.alive);
+            let chosen = *weighted_sprite(&mut rng, self.entity_target, !mario_scene_active)
                 .expect("art catalog has positive weights");
             let mut artwork = original_art::find(chosen.art).expect("generated original artwork");
             let mut masks = chosen
@@ -1255,11 +1254,18 @@ fn seasonal_weight(season: Option<Season>, entity_types: u8) -> f64 {
     }
 }
 
-fn weighted_sprite<'a>(rng: &mut impl Rng, entity_types: u8) -> Option<&'a OriginalSprite> {
+fn weighted_sprite<'a>(
+    rng: &mut impl Rng,
+    entity_types: u8,
+    allow_mario: bool,
+) -> Option<&'a OriginalSprite> {
     let mut total = 0.0;
     let weights: Vec<_> = ORIGINAL_SPRITES
         .iter()
         .map(|sprite| {
+            if sprite.name == "mario" && !allow_mario {
+                return 0.0;
+            }
             let variants = ORIGINAL_SPRITES
                 .iter()
                 .filter(|other| other.name == sprite.name)
@@ -1310,10 +1316,11 @@ fn should_keep_entity(
     screen_width: u16,
     width: usize,
     height: usize,
-    mario_alive: bool,
 ) -> bool {
     if kind == "barrel" {
-        return alive && mario_alive;
+        // Barrels begin beyond the right edge, so keep them until they have
+        // crossed the whole screen and exited on the left.
+        return alive && x > -(width as f64);
     }
     alive && x > -(width as f64) && x < f64::from(screen_width) + 2.0 && y > -(height as f64)
 }
@@ -1602,16 +1609,19 @@ mod tests {
     }
 
     #[test]
-    fn future_mario_barrels_survive_beyond_the_right_edge() {
-        assert!(should_keep_entity(
-            "barrel", true, 260.0, 40.0, 180, 9, 5, true
-        ));
-        assert!(!should_keep_entity(
-            "barrel", true, 260.0, 40.0, 180, 9, 5, false
-        ));
-        assert!(!should_keep_entity(
-            "car", true, 260.0, 40.0, 180, 29, 6, true
-        ));
+    fn mario_barrels_finish_crossing_after_mario_exits() {
+        assert!(should_keep_entity("barrel", true, 260.0, 40.0, 180, 9, 5));
+        assert!(should_keep_entity("barrel", true, 20.0, 40.0, 180, 9, 5));
+        assert!(!should_keep_entity("barrel", true, -10.0, 40.0, 180, 9, 5));
+        assert!(!should_keep_entity("car", true, 260.0, 40.0, 180, 29, 6));
+    }
+
+    #[test]
+    fn mario_can_be_excluded_while_a_previous_scene_is_active() {
+        let mut rng = rand::rng();
+        for _ in 0..1_000 {
+            assert_ne!(weighted_sprite(&mut rng, 20, false).unwrap().name, "mario");
+        }
     }
 
     #[test]
